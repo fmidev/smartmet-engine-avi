@@ -404,6 +404,7 @@ QueryTable rejectedMessageQueryTables[] = {
 
 void buildStationQueryFromWhereClause(const LocationOptions& locationOptions,
                                       const StringList& messageTypes,
+                                      bool firIdQuery,
                                       ostringstream& fromWhereClause)
 {
   try
@@ -413,7 +414,15 @@ void buildStationQueryFromWhereClause(const LocationOptions& locationOptions,
 
     size_t n = 0;
 
-    fromWhereClause << "FROM avidb_stations,(VALUES" << fixed << setprecision(10);
+    // The FIR table is joined if the FIR id is selected
+
+    fromWhereClause << "FROM avidb_stations";
+
+    if (firIdQuery)
+      fromWhereClause << " " << stationTableAlias << "," << firTableName << " AS "
+                      << firTableAlias;
+
+    fromWhereClause << ",(VALUES" << fixed << setprecision(10);
 
     for (auto const& lonlat : locationOptions.itsLonLats)
     {
@@ -426,6 +435,9 @@ void buildStationQueryFromWhereClause(const LocationOptions& locationOptions,
                     << ") WHERE ST_DWithin(geom::geography,ST_SetSRID(coordinates."
                     << stationCoordinateColumn << ",4326)::geography," << setprecision(0)
                     << locationOptions.itsMaxDistance << ")";
+
+    if (firIdQuery)
+      fromWhereClause << " AND " << firTableJoin;
 
     // Note: When querying for given max # of nearest stations, stations having certain icaos codes
     // (starting with 'IL') are ignored if messages of the only message type (AWSMETAR) originating
@@ -446,6 +458,28 @@ void buildStationQueryFromWhereClause(const LocationOptions& locationOptions,
   {
     throw Fmi::Exception::Trace(BCP, "Operation failed!");
   }
+}
+
+// ----------------------------------------------------------------------
+/*!
+ * \brief Build from and where clause for querying stations with given where clause.
+ *        The FIR table is joined if the FIR id is selected
+ */
+// ----------------------------------------------------------------------
+
+string stationQueryFromWhereClause(const string& whereClause, bool firIdQuery)
+{
+  if (!firIdQuery)
+    return " FROM avidb_stations " + whereClause;
+
+  const string where = "WHERE ";
+  string fromWhereClause = string(" FROM avidb_stations ") + stationTableAlias + "," +
+                           firTableName + " AS " + firTableAlias + " WHERE ";
+
+  if (whereClause.compare(0, where.size(), where) == 0)
+    fromWhereClause += "(" + whereClause.substr(where.size()) + ") AND ";
+
+  return fromWhereClause + firTableJoin;
 }
 
 // ----------------------------------------------------------------------
@@ -689,6 +723,7 @@ void buildStationQueryFromWhereOrderByClause(const Fmi::Database::PostgreSQLConn
                                              const LocationOptions& locationOptions,
                                              const StringList& messageTypeList,
                                              const MessageTypes& knownMessageTypes,
+                                             bool firIdQuery,
                                              ostringstream& fromWhereOrderByClause)
 {
   try
@@ -718,6 +753,14 @@ void buildStationQueryFromWhereOrderByClause(const Fmi::Database::PostgreSQLConn
       return;
 
     fromWhereOrderByClause << " FROM " << stationTableName << " " << stationTableAlias;
+
+    // The FIR table is joined if the FIR id is selected, unless the route query below joins it
+
+    const bool joinFIRTable =
+        (firIdQuery && !(locationOptions.itsWKTs.isRoute && (scope == MessageScope::FIRScope)));
+
+    if (joinFIRTable)
+      fromWhereOrderByClause << "," << firTableName << " " << firTableAlias;
 
     if (locationOptions.itsWKTs.isRoute)
     {
@@ -777,6 +820,9 @@ void buildStationQueryFromWhereOrderByClause(const Fmi::Database::PostgreSQLConn
     }
 
     fromWhereOrderByClause << ")";
+
+    if (joinFIRTable)
+      fromWhereOrderByClause << " AND " << firTableJoin;
 
     // For a route (a single linestring), order the stations by route segment index and station's
     // distance to the start of the segment
@@ -3804,6 +3850,7 @@ void EngineImpl::queryStationsWithCoordinates(const Fmi::Database::PostgreSQLCon
                                               const LocationOptions& locationOptions,
                                               const StringList& messageTypes,
                                               const string& selectClause,
+                                              bool firIdQuery,
                                               bool debug,
                                               StationQueryData& stationQueryData) const
 {
@@ -3818,7 +3865,7 @@ void EngineImpl::queryStationsWithCoordinates(const Fmi::Database::PostgreSQLCon
 
     ostringstream fromWhereClause;
 
-    buildStationQueryFromWhereClause(locationOptions, messageTypes, fromWhereClause);
+    buildStationQueryFromWhereClause(locationOptions, messageTypes, firIdQuery, fromWhereClause);
 
     // Add 'SELECT FROM (...)' query level(s) to apply DISTINCT ON (station_id) and max # of nearest
     // stations
@@ -3858,6 +3905,7 @@ void EngineImpl::queryStationsWithCoordinates(const Fmi::Database::PostgreSQLCon
 void EngineImpl::queryStationsWithIds(const Fmi::Database::PostgreSQLConnection& connection,
                                       const StationIdList& stationIdList,
                                       const string& selectClause,
+                                      bool firIdQuery,
                                       bool debug,
                                       StationQueryData& stationQueryData) const
 {
@@ -3869,10 +3917,11 @@ void EngineImpl::queryStationsWithIds(const Fmi::Database::PostgreSQLConnection&
 
     buildStationQueryWhereClause(stationIdList, whereClause);
 
-    executeQuery<StationQueryData>(connection,
-                                   selectClause + " FROM avidb_stations " + whereClause.str(),
-                                   debug,
-                                   stationQueryData);
+    executeQuery<StationQueryData>(
+        connection,
+        selectClause + stationQueryFromWhereClause(whereClause.str(), firIdQuery),
+        debug,
+        stationQueryData);
   }
   catch (...)
   {
@@ -3971,6 +4020,7 @@ void EngineImpl::queryStationsWithCountries(const Fmi::Database::PostgreSQLConne
 void EngineImpl::queryStationsWithPlaces(const Fmi::Database::PostgreSQLConnection& connection,
                                          const StringList& placeNameList,
                                          const string& selectClause,
+                                         bool firIdQuery,
                                          bool debug,
                                          StationQueryData& stationQueryData) const
 {
@@ -3983,10 +4033,11 @@ void EngineImpl::queryStationsWithPlaces(const Fmi::Database::PostgreSQLConnecti
     buildStationQueryWhereClause(
         connection, "UPPER(BTRIM(name))", placeNameList, "", {}, whereClause);
 
-    executeQuery<StationQueryData>(connection,
-                                   selectClause + " FROM avidb_stations " + whereClause.str(),
-                                   debug,
-                                   stationQueryData);
+    executeQuery<StationQueryData>(
+        connection,
+        selectClause + stationQueryFromWhereClause(whereClause.str(), firIdQuery),
+        debug,
+        stationQueryData);
   }
   catch (...)
   {
@@ -4004,6 +4055,7 @@ void EngineImpl::queryStationsWithWKTs(const Fmi::Database::PostgreSQLConnection
                                        const LocationOptions& locationOptions,
                                        const StringList& messageTypes,
                                        const string& selectClause,
+                                       bool firIdQuery,
                                        bool debug,
                                        StationQueryData& stationQueryData) const
 {
@@ -4017,6 +4069,7 @@ void EngineImpl::queryStationsWithWKTs(const Fmi::Database::PostgreSQLConnection
                                             locationOptions,
                                             messageTypes,
                                             itsConfig->getMessageTypes(),
+                                            firIdQuery,
                                             fromWhereOrderByClause);
 
     // Note: no stations (fromWhereOrderByClause is empty) to restrict messages for route query
@@ -4041,6 +4094,7 @@ void EngineImpl::queryStationsWithWKTs(const Fmi::Database::PostgreSQLConnection
 void EngineImpl::queryStationsWithBBoxes(const Fmi::Database::PostgreSQLConnection& connection,
                                          const LocationOptions& locationOptions,
                                          const string& selectClause,
+                                         bool firIdQuery,
                                          bool debug,
                                          StationQueryData& stationQueryData) const
 {
@@ -4053,10 +4107,11 @@ void EngineImpl::queryStationsWithBBoxes(const Fmi::Database::PostgreSQLConnecti
     buildStationQueryWhereClause(
         locationOptions.itsBBoxes, locationOptions.itsMaxDistance, whereClause);
 
-    executeQuery<StationQueryData>(connection,
-                                   selectClause + " FROM avidb_stations " + whereClause.str(),
-                                   debug,
-                                   stationQueryData);
+    executeQuery<StationQueryData>(
+        connection,
+        selectClause + stationQueryFromWhereClause(whereClause.str(), firIdQuery),
+        debug,
+        stationQueryData);
   }
   catch (...)
   {
@@ -4785,6 +4840,7 @@ StationQueryData EngineImpl::queryStations(const Fmi::Database::PostgreSQLConnec
                                    locationOptions,
                                    queryOptions.itsMessageTypes,
                                    selectClause,
+                                   firIdQuery,
                                    queryOptions.itsDebug,
                                    stationQueryData);
 
@@ -4792,6 +4848,7 @@ StationQueryData EngineImpl::queryStations(const Fmi::Database::PostgreSQLConnec
       queryStationsWithIds(connection,
                            locationOptions.itsStationIds,
                            selectClause,
+                           firIdQuery,
                            queryOptions.itsDebug,
                            stationQueryData);
 
@@ -4816,6 +4873,7 @@ StationQueryData EngineImpl::queryStations(const Fmi::Database::PostgreSQLConnec
       queryStationsWithPlaces(connection,
                               locationOptions.itsPlaces,
                               selectClause,
+                              firIdQuery,
                               queryOptions.itsDebug,
                               stationQueryData);
 
@@ -4824,12 +4882,17 @@ StationQueryData EngineImpl::queryStations(const Fmi::Database::PostgreSQLConnec
                             locationOptions,
                             queryOptions.itsMessageTypes,
                             selectClause,
+                            firIdQuery,
                             queryOptions.itsDebug,
                             stationQueryData);
 
     if (!locationOptions.itsBBoxes.empty())
-      queryStationsWithBBoxes(
-          connection, locationOptions, selectClause, queryOptions.itsDebug, stationQueryData);
+      queryStationsWithBBoxes(connection,
+                              locationOptions,
+                              selectClause,
+                              firIdQuery,
+                              queryOptions.itsDebug,
+                              stationQueryData);
 
     if (!queryOptions.itsMessageColumnSelected)
     {

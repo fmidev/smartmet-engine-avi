@@ -333,6 +333,74 @@ BOOST_AUTO_TEST_CASE(
   BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.front(), 10);
 }
 
+// The FIR id of a station is available with all location options, not only with icao codes
+// and countries: the FIR table must be joined to the query whenever the column is selected.
+
+BOOST_AUTO_TEST_CASE(
+    engine_queryStations_with_firid_and_any_locationoption,
+    *boost::unit_test::depends_on(
+        "engine_tests/engine_queryStations_with_valid_parameterlist_queryoption_name"))
+{
+  BOOST_CHECK(engine);
+  QueryOptions icaoOptions;
+  icaoOptions.itsParameters = {"stationid", "name", "firid"};
+  icaoOptions.itsLocationOptions.itsIcaos.push_back("EFHK");
+  StationQueryData icaoData = engine->queryStations(icaoOptions);
+  BOOST_REQUIRE_EQUAL(icaoData.itsStationIds.size(), 1);
+  BOOST_REQUIRE_EQUAL(icaoData.itsStationIds.front(), 7);
+  BOOST_REQUIRE_EQUAL(icaoData.itsValues[7]["firid"].size(), 1);
+  const auto firid = icaoData.itsValues[7]["firid"].front();
+  const auto name = std::get<std::string>(icaoData.itsValues[7]["name"].front());
+
+  auto check = [&firid](const std::string& what, const LocationOptions& locationOptions)
+  {
+    QueryOptions queryOptions;
+    queryOptions.itsParameters = {"stationid", "firid"};
+    queryOptions.itsLocationOptions = locationOptions;
+    BOOST_TEST_CONTEXT(what)
+    {
+      StationQueryData stationQueryData;
+      BOOST_CHECK_NO_THROW(stationQueryData = engine->queryStations(queryOptions));
+      BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.size(), 1);
+      if (stationQueryData.itsStationIds.size() == 1)
+      {
+        BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.front(), 7);
+        BOOST_CHECK_EQUAL(stationQueryData.itsValues[7]["firid"].size(), 1);
+        if (stationQueryData.itsValues[7]["firid"].size() == 1)
+          BOOST_CHECK(stationQueryData.itsValues[7]["firid"].front() == firid);
+      }
+    }
+  };
+
+  {
+    LocationOptions locationOptions;
+    locationOptions.itsStationIds.push_back(7);
+    check("station id", locationOptions);
+  }
+  {
+    LocationOptions locationOptions;
+    locationOptions.itsPlaces.push_back(name);
+    check("place", locationOptions);
+  }
+  {
+    LocationOptions locationOptions;
+    locationOptions.itsLonLats.push_back(LonLat(24.90696, 60.31582));
+    locationOptions.itsMaxDistance = 100;
+    check("lonlat", locationOptions);
+  }
+  {
+    LocationOptions locationOptions;
+    locationOptions.itsBBoxes.push_back(BBox(24.90696, 24.90697, 60.31582, 60.31583));
+    check("bbox", locationOptions);
+  }
+  {
+    LocationOptions locationOptions;
+    locationOptions.itsWKTs.itsWKTs.push_back(
+        "POLYGON((24.9 60.31,24.91 60.31,24.91 60.32,24.9 60.32,24.9 60.31))");
+    check("polygon", locationOptions);
+  }
+}
+
 BOOST_AUTO_TEST_CASE(
     engine_queryStations_with_locationoption_queryoption_invalid_icao_fail,
     *boost::unit_test::depends_on(
