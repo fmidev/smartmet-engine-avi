@@ -648,21 +648,23 @@ string stationWKTCondition(const Fmi::Database::PostgreSQLConnection& connection
 
 // ----------------------------------------------------------------------
 /*!
- * \brief Add " AND column [NOT] ILIKE ALL (ARRAY[filters])" condition. Icao code
+ * \brief Add " AND column ILIKE ANY (ARRAY[filters])" (include filters: the station
+ *        matches any of them) or " AND column NOT ILIKE ALL (ARRAY[filters])" (exclude
+ *        filters: the station matches none of them) condition. Icao code
  *        filters shorter than 4 characters are used as prefixes.
  */
 // ----------------------------------------------------------------------
 
-void addIlikeAllCondition(const Fmi::Database::PostgreSQLConnection& connection,
-                          const char* column,
-                          const char* op,
-                          const std::list<std::string>& filters,
-                          bool isIcaoFilter,
-                          ostringstream& fromWhereOrderByClause)
+void addIlikeCondition(const Fmi::Database::PostgreSQLConnection& connection,
+                       const char* column,
+                       const char* op,
+                       const std::list<std::string>& filters,
+                       bool isIcaoFilter,
+                       ostringstream& fromWhereOrderByClause)
 {
   size_t n = 0;
 
-  fromWhereOrderByClause << " AND " << stationTableAlias << "." << column << op << " ALL (ARRAY[";
+  fromWhereOrderByClause << " AND " << stationTableAlias << "." << column << op << " (ARRAY[";
 
   for (auto const& str : filters)
   {
@@ -688,28 +690,28 @@ void addStationFilters(const Fmi::Database::PostgreSQLConnection& connection,
                        ostringstream& fromWhereOrderByClause)
 {
   if (!locationOptions.itsIncludeCountryFilters.empty())
-    addIlikeAllCondition(connection,
-                         stationCountryCodeTableColumn,
-                         " ILIKE",
-                         locationOptions.itsIncludeCountryFilters,
-                         false,
-                         fromWhereOrderByClause);
+    addIlikeCondition(connection,
+                      stationCountryCodeTableColumn,
+                      " ILIKE ANY",
+                      locationOptions.itsIncludeCountryFilters,
+                      false,
+                      fromWhereOrderByClause);
 
   if (!locationOptions.itsIncludeIcaoFilters.empty())
-    addIlikeAllCondition(connection,
-                         stationIcaoTableColumn,
-                         " ILIKE",
-                         locationOptions.itsIncludeIcaoFilters,
-                         true,
-                         fromWhereOrderByClause);
+    addIlikeCondition(connection,
+                      stationIcaoTableColumn,
+                      " ILIKE ANY",
+                      locationOptions.itsIncludeIcaoFilters,
+                      true,
+                      fromWhereOrderByClause);
 
   if (!locationOptions.itsExcludeIcaoFilters.empty())
-    addIlikeAllCondition(connection,
-                         stationIcaoTableColumn,
-                         " NOT ILIKE",
-                         locationOptions.itsExcludeIcaoFilters,
-                         true,
-                         fromWhereOrderByClause);
+    addIlikeCondition(connection,
+                      stationIcaoTableColumn,
+                      " NOT ILIKE ALL",
+                      locationOptions.itsExcludeIcaoFilters,
+                      true,
+                      fromWhereOrderByClause);
 }
 
 // ----------------------------------------------------------------------

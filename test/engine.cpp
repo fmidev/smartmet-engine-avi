@@ -9,6 +9,7 @@
 #include <spine/Reactor.h>
 #include <timeseries/TimeSeriesOutput.h>
 #include <memory>
+#include <set>
 #include <typeinfo>
 
 namespace SmartMet
@@ -418,6 +419,43 @@ BOOST_AUTO_TEST_CASE(
   BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.front(), 7);
   BOOST_CHECK_EQUAL(stationQueryData.itsValues[7]["stationid"].size(), 1);
   BOOST_CHECK_EQUAL(stationQueryData.itsValues[7]["name"].size(), 1);
+}
+
+// Several include filters select the stations matching any of them
+
+BOOST_AUTO_TEST_CASE(
+    engine_queryStations_with_several_include_filters,
+    *boost::unit_test::depends_on(
+        "engine_tests/engine_queryStations_with_valid_parameterlist_queryoption_name"))
+{
+  BOOST_CHECK(engine);
+
+  auto stations = [](const StringList& countries, const StringList& icaos)
+  {
+    QueryOptions queryOptions;
+    queryOptions.itsParameters = {"stationid"};
+    queryOptions.itsLocationOptions.itsWKTs.itsWKTs.push_back(
+        "POLYGON((20 59,32 59,32 71,20 71,20 59))");
+    queryOptions.itsLocationOptions.itsIncludeCountryFilters = countries;
+    queryOptions.itsLocationOptions.itsIncludeIcaoFilters = icaos;
+    auto ids = engine->queryStations(queryOptions).itsStationIds;
+    return std::set<StationIdType>(ids.begin(), ids.end());
+  };
+
+  const auto efhk = stations({}, {"EFHK"});
+  const auto eftu = stations({}, {"EFTU"});
+  BOOST_CHECK_EQUAL(efhk.size(), 1);
+  BOOST_CHECK_EQUAL(eftu.size(), 1);
+  BOOST_CHECK(efhk != eftu);
+
+  auto both = efhk;
+  both.insert(eftu.begin(), eftu.end());
+  BOOST_CHECK(stations({}, {"EFHK", "EFTU"}) == both);
+
+  const auto finland = stations({"FI"}, {});
+  BOOST_CHECK(finland.size() > 2);
+  BOOST_CHECK(stations({"FI", "XX"}, {}) == finland);
+  BOOST_CHECK(stations({"FI", "XX"}, {"EFHK", "EFTU"}) == both);
 }
 
 BOOST_AUTO_TEST_CASE(
