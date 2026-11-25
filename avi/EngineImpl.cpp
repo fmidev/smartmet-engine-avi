@@ -4821,7 +4821,10 @@ StationQueryData EngineImpl::queryStations(const Fmi::Database::PostgreSQLConnec
     //
     // distance is automatically selected if querying with coordinates and max # of nearest stations
 
-    StationQueryData stationQueryData;
+    // There are no messages to compare: a station already found with another location option
+    // (or by another row of the same query) is a duplicate
+
+    StationQueryData stationQueryData(false);
     bool selectStationListOnly = queryOptions.itsMessageColumnSelected;
     bool autoSelectDistance =
         ((!locationOptions.itsLonLats.empty()) && (locationOptions.itsNumberOfNearestStations > 0));

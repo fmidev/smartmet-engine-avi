@@ -401,6 +401,25 @@ BOOST_AUTO_TEST_CASE(
   }
 }
 
+// A station found with two location options is returned once, with one value for each column
+
+BOOST_AUTO_TEST_CASE(
+    engine_queryStations_with_station_matching_two_locationoptions,
+    *boost::unit_test::depends_on(
+        "engine_tests/engine_queryStations_with_valid_parameterlist_queryoption_name"))
+{
+  BOOST_CHECK(engine);
+  QueryOptions queryOptions;
+  queryOptions.itsParameters = {"stationid", "name"};
+  queryOptions.itsLocationOptions.itsStationIds.push_back(7);
+  queryOptions.itsLocationOptions.itsIcaos.push_back("EFHK");
+  StationQueryData stationQueryData = engine->queryStations(queryOptions);
+  BOOST_REQUIRE_EQUAL(stationQueryData.itsStationIds.size(), 1);
+  BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.front(), 7);
+  BOOST_CHECK_EQUAL(stationQueryData.itsValues[7]["stationid"].size(), 1);
+  BOOST_CHECK_EQUAL(stationQueryData.itsValues[7]["name"].size(), 1);
+}
+
 BOOST_AUTO_TEST_CASE(
     engine_queryStations_with_locationoption_queryoption_invalid_icao_fail,
     *boost::unit_test::depends_on(
