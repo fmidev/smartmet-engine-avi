@@ -682,6 +682,22 @@ BOOST_AUTO_TEST_CASE(
   BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.size(), 283);
 }
 
+// Country codes are matched without case, also when they are validated
+
+BOOST_AUTO_TEST_CASE(
+    engine_queryStations_with_locationoption_queryoption_lowercase_country,
+    *boost::unit_test::depends_on(
+        "engine_tests/engine_queryStations_with_valid_parameterlist_queryoption_name"))
+{
+  BOOST_CHECK(engine);
+  QueryOptions queryOptions;
+  queryOptions.itsParameters.push_back("stationid");
+  queryOptions.itsLocationOptions.itsCountries = {"fi"};
+  StationQueryData stationQueryData;
+  BOOST_REQUIRE_NO_THROW(stationQueryData = engine->queryStations(queryOptions));
+  BOOST_CHECK_EQUAL(stationQueryData.itsStationIds.size(), 121);
+}
+
 BOOST_AUTO_TEST_CASE(
     engine_queryStations_with_locationoption_queryoption_empty_country_fail,
     *boost::unit_test::depends_on(

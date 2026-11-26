@@ -4597,7 +4597,7 @@ void EngineImpl::validateCountries(const Fmi::Database::PostgreSQLConnection& co
     selectFromWhereClause
         << ")) AS request_countries (country_code)) SELECT country_code FROM request_countries "
         << "WHERE NOT EXISTS (SELECT station_id FROM avidb_stations WHERE "
-           "request_countries.country_code = UPPER(avidb_stations.country_code)) LIMIT 1";
+           "UPPER(request_countries.country_code) = UPPER(avidb_stations.country_code)) LIMIT 1";
 
     QueryData queryData;
 
