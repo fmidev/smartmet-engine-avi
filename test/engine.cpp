@@ -1419,6 +1419,28 @@ BOOST_AUTO_TEST_CASE(engine_querymessages_messagetype_taf,
   BOOST_CHECK_EQUAL(stationQueryData.itsValues.size(), 1);
 }
 
+// A message is valid until valid_to, exclusive. The latest TAF of a station without query
+// restriction hours used to be valid also at exactly valid_to.
+
+BOOST_AUTO_TEST_CASE(engine_querymessages_messagetype_taf_valid_to_exclusive,
+                     *boost::unit_test::depends_on(
+                         "engine_tests/engine_querymessages_queryoptions_starttime_endtime"))
+{
+  BOOST_CHECK(engine);
+  const StationIdList stationIdList = {14};  // The last TAF of the day is valid until 14:00
+  QueryOptions queryOptions;
+  queryOptions.itsParameters.push_back(allMessageParameters.front());
+  queryOptions.itsMessageTypes.push_back("TAF");
+
+  queryOptions.itsTimeOptions.itsObservationTime = "timestamptz '2015-11-17T13:59:00Z'";
+  StationQueryData stationQueryData = engine->queryMessages(stationIdList, queryOptions);
+  BOOST_CHECK_EQUAL(stationQueryData.itsValues.size(), 1);
+
+  queryOptions.itsTimeOptions.itsObservationTime = "timestamptz '2015-11-17T14:00:00Z'";
+  stationQueryData = engine->queryMessages(stationIdList, queryOptions);
+  BOOST_CHECK_EQUAL(stationQueryData.itsValues.size(), 0);
+}
+
 BOOST_AUTO_TEST_CASE(engine_querymessages_messagetype_sigmet,
                      *boost::unit_test::depends_on(
                          "engine_tests/engine_querymessages_queryoptions_starttime_endtime"))

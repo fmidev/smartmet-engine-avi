@@ -1631,8 +1631,8 @@ void addValidTimeRangeLatestTimeCondition(ostringstream& whereExpr,
     bStationJoin = true;
   }
   else if (whereExpr.str().empty())
-    whereExpr << "((" << observationTime << " BETWEEN " << messageTableAlias << ".message_time AND "
-              << messageTableAlias << ".valid_to)"
+    whereExpr << "((" << observationTime << " >= " << messageTableAlias << ".message_time AND "
+              << observationTime << " < " << messageTableAlias << ".valid_to)"
               << " OR (" << messageTableAlias << ".valid_from IS NULL AND " << messageTableAlias
               << ".valid_to IS NULL AND " << observationTime << " >= " << messageTableAlias
               << ".message_time AND " << observationTime << " < (" << messageTableAlias
@@ -1906,8 +1906,8 @@ void appendCreationValidTimeCondition(ostringstream& withClause,
   if (edrQuery)
   {
     if (useCurrentTime)
-      withClause << "current_timestamp BETWEEN " << messageTableAlias << ".valid_from AND "
-                 << messageTableAlias << ".valid_to";
+      withClause << "current_timestamp >= " << messageTableAlias
+                 << ".valid_from AND current_timestamp < " << messageTableAlias << ".valid_to";
     else
       withClause << messageTableAlias << ".message_time = " << observationTime;
   }
