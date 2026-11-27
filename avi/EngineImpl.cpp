@@ -1772,6 +1772,12 @@ void addValidTimeRangeTimeCondition(ostringstream& whereExpr,
               << messageTableAlias << ".message_time)))";
 }
 
+bool isMessageValidTimeRangeType(const MessageType& knownType)
+{
+  return (knownType.getTimeRangeType() == TimeRangeType::MessageValidTimeRange ||
+          knownType.getTimeRangeType() == TimeRangeType::MessageValidTimeRangeLatest);
+}
+
 // ----------------------------------------------------------------------
 /*!
  * \brief Build WHERE time and icao and country code(s) (when configured) conditions
@@ -1795,12 +1801,12 @@ string buildMessageValidTimeRangeTimeCondition(const StringList& messageTypeList
 
     if (messageTypeList.empty())
     {
-      // Get all message types having MessageValidTimeRangeLatest time restriction
+      // Get all message types having MessageValidTimeRange[Latest] time restriction
       //
       // Only one type (i.e. TAF) currently supported
       //
       for (auto const& knownType : knownMessageTypes)
-        if (knownType.getTimeRangeType() == TimeRangeType::MessageValidTimeRangeLatest)
+        if (isMessageValidTimeRangeType(knownType))
         {
           addValidTimeRangeTimeCondition(
               whereExpr, knownType, startTime, endTime, disableQueryRestriction, bStationJoin);
@@ -1809,11 +1815,11 @@ string buildMessageValidTimeRangeTimeCondition(const StringList& messageTypeList
       return whereExpr.str();
     }
 
-    // Get given message types having MessageValidTimeRangeLatest time restriction
+    // Get given message types having MessageValidTimeRange[Latest] time restriction
     //
     for (auto const& messageType : messageTypeList)
       for (auto const& knownType : knownMessageTypes)
-        if (knownType.getTimeRangeType() == TimeRangeType::MessageValidTimeRangeLatest)
+        if (isMessageValidTimeRangeType(knownType))
         {
           if (knownType.getMessageTypes().front() == messageType)
           {
@@ -2151,6 +2157,30 @@ string buildLatestMessagesWithClause(const StringList& messageTypes,
                  << observationTime << " >= " << messageTableAlias << ".valid_from AND "
                  << observationTime << " < " << messageTableAlias << ".valid_to"
                  << " AND " << createdTime << " >= " << messageTableAlias << ".created";
+
+      unionOrEmpty = " UNION ALL ";
+    }
+
+    messageTypeIn = buildMessageTypeInClause(
+        messageTypes, knownMessageTypes, TimeRangeType::MessageValidTimeRange);
+
+    if (!messageTypeIn.empty())
+    {
+      // All messages valid at the observation time; 'NIL' messages have no valid_from/valid_to,
+      // they are valid for the configured validity hours from message_time
+
+      withClause << unionOrEmpty << "SELECT message_id FROM record_set " << messageTableAlias
+                 << " JOIN avidb_message_types mt ON " << messageTypeTableJoin
+                 << " LEFT OUTER JOIN " << messageValidityTable.itsName << " "
+                 << messageValidityTableAlias << " ON " << messageValidityTableJoin << " WHERE "
+                 << messageTypeIn << " AND ((" << observationTime << " >= " << messageTableAlias
+                 << ".message_time AND " << observationTime << " < " << messageTableAlias
+                 << ".valid_to) OR (" << messageTableAlias << ".valid_from IS NULL AND "
+                 << messageTableAlias << ".valid_to IS NULL AND " << observationTime
+                 << " >= " << messageTableAlias << ".message_time AND " << observationTime << " < ("
+                 << messageTableAlias << ".message_time + " << messageValidityTableAlias
+                 << ".validityhours))) AND " << createdTime << " >= " << messageTableAlias
+                 << ".created";
 
       unionOrEmpty = " UNION ALL ";
     }

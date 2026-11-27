@@ -8,7 +8,10 @@
 #include <spine/Options.h>
 #include <spine/Reactor.h>
 #include <timeseries/TimeSeriesOutput.h>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <set>
 #include <typeinfo>
 
@@ -2366,6 +2369,70 @@ BOOST_AUTO_TEST_CASE(
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+// With timerangetype "messagevalidtime" and latestmessage = false all valid messages are
+// returned. Observation time queries used to fail with an SQL error and time range queries
+// with "no matching messagetype".
+
+std::size_t countMessages(const StationQueryData &theData)
+{
+  std::size_t n = 0;
+  for (const auto &station : theData.itsValues)
+    for (const auto &column : station.second)
+    {
+      n += column.second.size();
+      break;
+    }
+  return n;
+}
+
+// Engine initialized without a reactor
+struct InitializedEngine : public EngineImpl
+{
+  explicit InitializedEngine(const std::string &theConfigFile) : EngineImpl(theConfigFile)
+  {
+    init();
+  }
+  ~InitializedEngine() override { shutdown(); }
+};
+
+BOOST_AUTO_TEST_CASE(engine_querymessages_messagetype_taf_not_latest)
+{
+  const std::string filename = "cnf/valid_taf_not_latest.conf";
+  {
+    std::ifstream in("cnf/valid.conf");
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    std::string conf = buffer.str();
+    auto pos = conf.find("name = \"TAF\"");
+    BOOST_REQUIRE(pos != std::string::npos);
+    pos = conf.find("latestmessage = true", pos);
+    BOOST_REQUIRE(pos != std::string::npos);
+    conf.replace(pos, 20, "latestmessage = false");
+    std::ofstream out(filename);
+    out << conf;
+  }
+
+  InitializedEngine tafengine(filename);
+  std::filesystem::remove(filename);
+
+  const StationIdList stationIdList = {7};  //!< EFHK
+  QueryOptions queryOptions;
+  queryOptions.itsParameters.push_back(allMessageParameters.front());
+  queryOptions.itsMessageTypes.push_back("TAF");
+
+  // The 02:34 and 05:35 TAFs are both valid at 06:00 (their three copies are duplicates)
+  queryOptions.itsTimeOptions.itsObservationTime = "timestamptz '2015-11-17T06:00:00Z'";
+  StationQueryData stationQueryData = tafengine.queryMessages(stationIdList, queryOptions);
+  BOOST_CHECK_EQUAL(countMessages(stationQueryData), 2);
+
+  queryOptions.itsTimeOptions.itsObservationTime.clear();
+  queryOptions.itsTimeOptions.itsStartTime = "timestamptz '2015-11-17T06:00:00Z'";
+  queryOptions.itsTimeOptions.itsEndTime = "timestamptz '2015-11-17T06:01:00Z'";
+  stationQueryData = tafengine.queryMessages(stationIdList, queryOptions);
+  BOOST_CHECK_EQUAL(countMessages(stationQueryData), 2);
+}
+
 
 }  // namespace Avi
 }  // namespace Engine
