@@ -3,7 +3,7 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet aviation message engine
 Name: %{SPECNAME}
-Version: 26.11.27
+Version: 26.12.2
 Release: 1%{?dist}.fmi
 License: FMI
 Group: SmartMet/Engines
@@ -27,19 +27,19 @@ BuildRequires: %{smartmet_boost}-devel
 BuildRequires: zlib-devel
 BuildRequires: bzip2-devel
 BuildRequires: duckdb-devel
-BuildRequires: smartmet-library-spine-devel >= 26.11.26
-BuildRequires: smartmet-library-macgyver-devel >= 26.11.26
-BuildRequires: smartmet-library-timeseries-devel >= 26.11.4
-Requires: smartmet-library-macgyver >= 26.11.26
-Requires: smartmet-library-spine >= 26.11.26
-Requires: smartmet-library-timeseries >= 26.11.4
+BuildRequires: smartmet-library-spine-devel >= 26.12.2
+BuildRequires: smartmet-library-macgyver-devel >= 26.12.2
+BuildRequires: smartmet-library-timeseries-devel >= 26.12.2
+Requires: smartmet-library-macgyver >= 26.12.2
+Requires: smartmet-library-spine >= 26.12.2
+Requires: smartmet-library-timeseries >= 26.12.2
 Requires: duckdb
 #TestRequires: smartmet-library-spine-plugin-test
 #TestRequires: smartmet-test-db
 #TestRequires: smartmet-utils-devel
-#TestRequires: smartmet-library-spine-devel >= 26.11.26
-#TestRequires: smartmet-library-macgyver-devel >= 26.11.26
-#TestRequires: smartmet-library-timeseries-devel >= 26.11.4
+#TestRequires: smartmet-library-spine-devel >= 26.12.2
+#TestRequires: smartmet-library-macgyver-devel >= 26.12.2
+#TestRequires: smartmet-library-timeseries-devel >= 26.12.2
 #TestRequires: zlib-devel
 #TestRequires: bzip2-devel
 
@@ -103,6 +103,9 @@ make %{_smp_mflags}
 %{_includedir}/smartmet/engines/%{DIRNAME}
 
 %changelog
+* Wed Dec 2 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.2-1.fmi
+- The FIR table is joined in all station queries selecting firid
+
 * Fri Nov 27 2026 Andris Pavēnis <andris.pavenis@fmi.fi> 26.11.27-1.fmi
 - Add cancelation check in possibly long operations
 
