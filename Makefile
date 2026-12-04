@@ -33,7 +33,8 @@ INTERNAL_HDRS = \
 	avi/EngineImpl.h \
 	avi/AviCache.h \
 	avi/ConnectionPool.h \
-	avi/Config.h
+	avi/Config.h \
+	avi/PqxxResult.h
 
 SRCS = $(wildcard $(SUBNAME)/*.cpp)
 HDRS = $(filter-out $(INTERNAL_HDRS),$(wildcard $(SUBNAME)/*.h))

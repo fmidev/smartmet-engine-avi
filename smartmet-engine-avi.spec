@@ -77,6 +77,9 @@ Summary: SmartMet %{SPECNAME} development headers
 Group: SmartMet/Development
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %version-%release
+Requires: smartmet-library-macgyver-devel
+Requires: smartmet-library-spine-devel
+Requires: smartmet-library-timeseries-devel
 Obsoletes: smartmet-brainstorm-aviengine-devel < 16.11.1
 %description -n %{SPECNAME}-devel
 SmartMet %{SPECNAME} development headers.
