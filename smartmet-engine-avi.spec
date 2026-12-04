@@ -3,8 +3,8 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet aviation message engine
 Name: %{SPECNAME}
-Version: 26.12.3
-Release: 2%{?dist}.fmi
+Version: 26.12.4
+Release: 1%{?dist}.fmi
 License: FMI
 Group: SmartMet/Engines
 URL: https://github.com/fmidev/smartmet-engine-avi
@@ -100,12 +100,18 @@ make %{_smp_mflags}
 %files -n %{SPECNAME}
 %defattr(0755,root,root,0775)
 %{_datadir}/smartmet/engines/%{DIRNAME}.so
+%defattr(0644,root,root,0755)
+%dir %{_datadir}/smartmet/config-schema
+%{_datadir}/smartmet/config-schema/engines.avi.json
 
 %files -n %{SPECNAME}-devel
 %defattr(0664,root,root,0775)
 %{_includedir}/smartmet/engines/%{DIRNAME}
 
 %changelog
+* Fri Dec 04 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.4-1.fmi
+- Added a schema of the configuration settings, installed as /usr/share/smartmet/config-schema/engines.avi.json
+
 * Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-2.fmi
 - Station search fixes: duplicates, several include filters, lower case country codes
 - TAF valid_to is exclusive also for the latest TAF; all valid messages of messagevalidtime types with latestmessage=false

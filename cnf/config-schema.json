@@ -1,0 +1,103 @@
+{
+  "schema": "smartmet-config-schema/1",
+  "module": "engines.avi",
+  "package": "smartmet-engine-avi",
+  "format": "libconfig",
+  "doc": "AVI engine: aviation weather messages (METAR, TAF, SIGMET, ...) from the AviDB PostgreSQL database, with an optional in-memory cache.",
+  "defs": {
+    "stringArray": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "messageType": {
+      "type": "group",
+      "doc": "One message type, or a group of types queried together.",
+      "settings": {
+        "name": { "type": "string", "doc": "Message type; required unless names is given." },
+        "names": { "$ref": "stringArray", "doc": "Several message types handled as a group; then latestmessage must be true." },
+        "scope": { "type": "string", "default": "station", "enum": ["station", "fir", "global"] },
+        "timerangetype": {
+          "type": "string",
+          "mandatory": true,
+          "enum": ["validtime", "messagevalidtime", "messagetime", "creationtime"],
+          "doc": "Which time columns restrict the query."
+        },
+        "validityhours": {
+          "type": "int",
+          "min": 1,
+          "rangeLevel": "error",
+          "unit": "hours",
+          "doc": "Validity period length; required with messagevalidtime and messagetime."
+        },
+        "latestmessage": { "type": "bool", "mandatory": true, "doc": "Query only the latest message." },
+        "messirpatterns": { "$ref": "stringArray", "doc": "messir_heading LIKE patterns grouping the latest messages; needs latestmessage and a single type." },
+        "queryrestrictionhours": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "int", "min": 0, "max": 23, "rangeLevel": "error" },
+          "doc": "Publication hours during which the latest message is delayed; needs latestmessage and messagevalidtime."
+        },
+        "queryrestrictionicaopatterns": { "type": "array", "items": { "type": "string" }, "doc": "ICAO LIKE patterns the restriction applies to." },
+        "queryrestrictioncountrycodes": { "type": "array", "items": { "type": "string" }, "doc": "Country codes the restriction applies to." },
+        "queryrestrictionstartminute": { "type": "int", "min": 0, "max": 59, "rangeLevel": "error", "unit": "minutes" },
+        "queryrestrictionendminute": { "type": "int", "min": 1, "max": 59, "rangeLevel": "error", "unit": "minutes", "doc": "Must be after the start minute." }
+      }
+    }
+  },
+  "root": {
+    "type": "group",
+    "settings": {
+      "disabled": { "type": "bool", "default": false, "doc": "Do not start the engine." },
+      "postgis": {
+        "type": "group",
+        "mandatory": true,
+        "doc": "The AviDB database.",
+        "settings": {
+          "host": { "type": "string", "mandatory": true },
+          "port": { "type": "int", "mandatory": true, "min": 1, "max": 65535 },
+          "database": { "type": "string", "mandatory": true },
+          "username": { "type": "string", "mandatory": true, "secret": true },
+          "password": { "type": "string", "mandatory": true, "secret": true },
+          "encoding": { "type": "string", "mandatory": true },
+          "startconnections": { "type": "int", "default": 5, "min": 0, "doc": "Connections opened at startup." },
+          "maxconnections": { "type": "int", "default": 10, "min": 0, "doc": "Largest pool size; at least startconnections." },
+          "connecttimeout": { "type": "int", "default": 0, "min": 0, "unit": "seconds", "hostOverride": true, "doc": "Longest wait for a (re)connect; 0 = no limit." },
+          "tcpusertimeout": { "type": "int", "default": 0, "min": 0, "unit": "milliseconds", "hostOverride": true, "doc": "TCP_USER_TIMEOUT; 0 = system default." },
+          "keepalivesidle": { "type": "int", "default": 0, "min": 0, "unit": "seconds", "hostOverride": true, "doc": "Idle time before the first keepalive probe; 0 = system default." },
+          "keepalivesinterval": { "type": "int", "default": 0, "min": 0, "unit": "seconds", "hostOverride": true },
+          "keepalivescount": { "type": "int", "default": 0, "min": 0, "hostOverride": true, "doc": "Unanswered probes before the connection is dead; 0 = system default." },
+          "maxidletime": { "type": "int", "default": 0, "min": 0, "unit": "seconds", "hostOverride": true, "doc": "Pooled connections idle longer are recycled; 0 = never." }
+        }
+      },
+      "message": {
+        "type": "group",
+        "mandatory": true,
+        "settings": {
+          "maxstations": { "type": "int", "default": 0, "doc": "Most stations in a query; 0 or less = unlimited." },
+          "maxrows": { "type": "int", "default": 50000, "doc": "Most rows fetched by a query; 0 or less = unlimited." },
+          "recordsetstarttimeoffsethours": { "type": "int", "mandatory": true, "min": 1, "rangeLevel": "error", "unit": "hours" },
+          "recordsetendtimeoffsethours": { "type": "int", "mandatory": true, "min": 1, "rangeLevel": "error", "unit": "hours" },
+          "cache": {
+            "type": "group",
+            "doc": "In-memory (DuckDB) mirror of the recent messages.",
+            "settings": {
+              "enabled": { "type": "bool", "default": false },
+              "durationhours": { "type": "int", "default": 48, "min": 1, "unit": "hours", "doc": "Must be greater than recordsetstarttimeoffsethours." },
+              "updateintervalsec": { "type": "int", "default": 10, "min": 1, "rangeLevel": "error", "unit": "seconds" },
+              "safetymarginsec": { "type": "int", "default": 600, "min": 0, "unit": "seconds", "doc": "Window re-read for late or updated rows." },
+              "shadowcompare": { "type": "bool", "default": false, "doc": "Run both the database and the cache query and compare them." },
+              "memorylimitmb": { "type": "int", "default": 0, "min": 0, "unit": "MB", "doc": "0 = the DuckDB default." }
+            }
+          },
+          "filter_FI_METARxxx": {
+            "type": "group",
+            "doc": "Return Finnish METARs only when the message starts with METAR.",
+            "settings": {
+              "filter": { "type": "bool", "default": false },
+              "excludeicaos": { "type": "array", "items": { "type": "string" }, "doc": "Stations not filtered." }
+            }
+          },
+          "types": { "type": "list", "mandatory": true, "minItems": 1, "items": { "$ref": "messageType" } }
+        }
+      },
+      "overrides": { "type": "overrides", "doc": "Host specific postgis connection timeouts, keepalives and maxidletime." }
+    }
+  }
+}
