@@ -169,6 +169,14 @@ void exec(duckdb_connection con, const std::string& sql)
   duckdb_destroy_result(&r);
 }
 
+// Roll back an open transaction after a failure, if any
+void rollback(duckdb_connection con)
+{
+  duckdb_result r;
+  duckdb_query(con, "ROLLBACK", &r);  // fails harmlessly if no transaction is open
+  duckdb_destroy_result(&r);
+}
+
 // Append one PostgreSQL column value (or NULL) to the appender per its type tag.
 void appendField(duckdb_appender app,
      const pqxx::result::const_iterator::reference& row, int field, ColType type)
@@ -237,6 +245,30 @@ void AviCache::shutdown()
   }
 }
 
+namespace
+{
+std::int64_t steady_seconds()
+{
+  return std::chrono::duration_cast<std::chrono::seconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+}  // namespace
+
+bool AviCache::fresh() const
+{
+  // The incremental update re-reads the changes of this many seconds. If no update has
+  // succeeded within it, changes may have been missed and the mirror must not be used.
+  const auto lookback = static_cast<std::int64_t>(itsConfig.getCacheUpdateIntervalSec()) +
+                        itsConfig.getCacheSafetyMarginSec();
+  return steady_seconds() - itsLastRefresh.load(std::memory_order_acquire) <= lookback;
+}
+
+void AviCache::markRefreshed()
+{
+  itsLastRefresh.store(steady_seconds(), std::memory_order_release);
+}
+
 AviCache::Span AviCache::cachedSpan() const
 {
   std::scoped_lock lock(itsSpanMutex);
@@ -261,6 +293,7 @@ void AviCache::run()
     createSchema();
     fullLoad();
     refreshSpan();
+    markRefreshed();
     itsReady.store(true, std::memory_order_release);
     std::cout << "  -- AVI message cache initialized (DuckDB mirror ready)\n";
   }
@@ -298,13 +331,25 @@ void AviCache::run()
         createSchema();
         fullLoad();
         refreshSpan();
+        markRefreshed();
         itsReady.store(true, std::memory_order_release);
         std::cout << "  -- AVI message cache initialized (retry succeeded)\n";
       }
       else
       {
-        incrementalUpdate();
+        // After failed updates the incremental update could miss changes, and only a full
+        // reload removes the rows deleted from PostgreSQL
+        const auto reload_interval =
+            static_cast<std::int64_t>(itsConfig.getCacheFullReloadIntervalSec());
+        const bool reload_due =
+            (reload_interval > 0 && steady_seconds() - itsLastFullLoad >= reload_interval);
+
+        if (!fresh() || reload_due)
+          fullLoad();
+        else
+          incrementalUpdate();
         refreshSpan();
+        markRefreshed();
       }
     }
     catch (...)
@@ -437,14 +482,27 @@ void AviCache::fullLoad()
     const std::string window = " WHERE message_time >= (now() - INTERVAL '" +
                                Fmi::to_string(itsConfig.getCacheDurationHours()) + " hours')";
 
+    // Replace the contents in one transaction: readers see the old or the new mirror, and
+    // a failure (PostgreSQL not available) leaves the old one intact.
+    exec(con, "BEGIN TRANSACTION");
+    for (const char* t : {"avidb_messages",
+                          "avidb_stations",
+                          "avidb_message_types",
+                          "avidb_message_format",
+                          "avidb_message_routes"})
+      exec(con, std::string("DELETE FROM ") + t);
+
     loadTable(con, itsPool, std::string(kMessageSelect) + window, "avidb_messages", kMessageTypes);
     loadTable(con, itsPool, kStationSelect, "avidb_stations", kStationTypes);
     loadTable(con, itsPool, kTypeSelect, "avidb_message_types", kTypeTypes);
     loadTable(con, itsPool, kFormatSelect, "avidb_message_format", kFormatTypes);
     loadTable(con, itsPool, kRouteSelect, "avidb_message_routes", kRouteTypes);
+    exec(con, "COMMIT");
+    itsLastFullLoad = steady_seconds();
   }
   catch (...)
   {
+    rollback(con);
     duckdb_disconnect(&con);
     throw;
   }
@@ -519,6 +577,10 @@ void AviCache::incrementalUpdate()
                           itsConfig.getCacheSafetyMarginSec();
     const std::string recent = " (now() - INTERVAL '" + Fmi::to_string(lookback) + " seconds')";
 
+    // One transaction: readers never see the lookup tables emptied for the reload, and a
+    // failure leaves the previous mirror intact
+    exec(con, "BEGIN TRANSACTION");
+
     // 1) Upsert messages changed (inserted or re-parsed) within the lookback window.
     {
       const std::string pgQuery = std::string(kMessageSelect) + " WHERE created >= " + recent +
@@ -553,9 +615,12 @@ void AviCache::incrementalUpdate()
     exec(con,
          "DELETE FROM avidb_messages WHERE message_time < (current_timestamp - INTERVAL '" +
              Fmi::to_string(itsConfig.getCacheDurationHours()) + " hours')");
+
+    exec(con, "COMMIT");
   }
   catch (...)
   {
+    rollback(con);
     duckdb_disconnect(&con);
     throw;
   }

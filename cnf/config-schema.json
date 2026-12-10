@@ -82,6 +82,7 @@
               "durationhours": { "type": "int", "default": 48, "min": 1, "unit": "hours", "doc": "Must be greater than recordsetstarttimeoffsethours." },
               "updateintervalsec": { "type": "int", "default": 10, "min": 1, "rangeLevel": "error", "unit": "seconds" },
               "safetymarginsec": { "type": "int", "default": 600, "min": 0, "unit": "seconds", "doc": "Window re-read for late or updated rows." },
+              "fullreloadintervalsec": { "type": "int", "default": 3600, "min": 0, "unit": "seconds", "doc": "Interval of full reloads of the cache, which also remove the messages and stations deleted from the database. 0 = never." },
               "shadowcompare": { "type": "bool", "default": false, "doc": "Run both the database and the cache query and compare them." },
               "memorylimitmb": { "type": "int", "default": 0, "min": 0, "unit": "MB", "doc": "0 = the DuckDB default." }
             }

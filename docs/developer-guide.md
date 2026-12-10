@@ -159,6 +159,7 @@ record-set window of every accepted query.
 | `durationhours` | 48 | Hours of messages kept; must be greater than `recordsetstarttimeoffsethours`. |
 | `updateintervalsec` | 10 | Refresh interval, > 0. |
 | `safetymarginsec` | 600 | Extra re-read window for late or updated rows. |
+| `fullreloadintervalsec` | 3600 | Interval of full reloads, which also remove messages and stations deleted from the database. 0 disables periodic reloads. |
 | `shadowcompare` | `false` | Run cacheable queries against both, log differences, return the PostgreSQL result. A rollout aid. |
 | `memorylimitmb` | 0 | DuckDB `memory_limit` in MB; 0 keeps DuckDB's default (80% of RAM). |
 

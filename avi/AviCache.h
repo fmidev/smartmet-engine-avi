@@ -15,6 +15,13 @@
  * their own short-lived DuckDB connections; DuckDB MVCC gives them a consistent
  * snapshot while the updater commits.
  *
+ * Every update runs in one DuckDB transaction, so a failed update leaves the
+ * previous mirror intact. If no update has succeeded within
+ * updateintervalsec + safetymarginsec, the incremental update could no longer
+ * see all the changes: the mirror is then not used, and the next update is a
+ * full reload. Full reloads are also done every fullreloadintervalsec seconds,
+ * which removes the rows deleted from PostgreSQL.
+ *
  * Until the first full load completes (itsReady), for requests that
  * EngineImpl::isCacheable rejects, and whenever a cache query fails (for
  * example SQL the mirror cannot run), the engine uses the PostgreSQL path, so
@@ -29,6 +36,7 @@
 #include "ResultAccessor.h"
 #include <macgyver/DateTime.h>
 #include <atomic>
+#include <cstdint>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -73,8 +81,8 @@ class AviCache
   // Stop the background thread and release the DuckDB database.
   void shutdown();
 
-  // True once the initial full load has completed and the mirror is usable.
-  bool ready() const { return itsReady.load(std::memory_order_acquire); }
+  // True once the initial full load has completed and the mirror is up to date.
+  bool ready() const { return itsReady.load(std::memory_order_acquire) && fresh(); }
 
   // The [min(message_time), max(message_time)] span currently held in the mirror.
   Span cachedSpan() const;
@@ -89,6 +97,8 @@ class AviCache
   void fullLoad();           // initial population of all mirror tables
   void incrementalUpdate();  // fetch new/updated rows, upsert, expire, refresh span
   void refreshSpan();        // recompute cachedSpan from the mirror
+  bool fresh() const;        // the last successful update is recent enough
+  void markRefreshed();      // record a successful update
 
   const Config& itsConfig;
   ConnectionPool& itsPool;
@@ -99,6 +109,10 @@ class AviCache
 
   std::atomic<bool> itsReady{false};
   std::atomic<bool> itsStop{false};
+
+  // Steady clock seconds of the last successful update, and of the last full load
+  std::atomic<std::int64_t> itsLastRefresh{0};
+  std::int64_t itsLastFullLoad = 0;
   std::thread itsThread;
   std::condition_variable itsWakeup;
   std::mutex itsWakeupMutex;

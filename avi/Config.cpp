@@ -715,6 +715,8 @@ void Config::readCacheSettings(const libconfig::Config& theConfig,
       theConfig.getRoot(), "message.cache.updateintervalsec", 10);
   itsCacheSafetyMarginSec = get_optional_config_param<unsigned int>(
       theConfig.getRoot(), "message.cache.safetymarginsec", 600);
+  itsCacheFullReloadIntervalSec = get_optional_config_param<unsigned int>(
+      theConfig.getRoot(), "message.cache.fullreloadintervalsec", 3600);
   itsCacheShadowCompare =
       get_optional_config_param<bool>(theConfig.getRoot(), "message.cache.shadowcompare", false);
   itsCacheMemoryLimitMb = get_optional_config_param<unsigned int>(

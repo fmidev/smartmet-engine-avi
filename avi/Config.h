@@ -159,6 +159,7 @@ class Config : public SmartMet::Spine::ConfigBase
   unsigned getCacheDurationHours() const { return itsCacheDurationHours; }
   unsigned getCacheUpdateIntervalSec() const { return itsCacheUpdateIntervalSec; }
   unsigned getCacheSafetyMarginSec() const { return itsCacheSafetyMarginSec; }
+  unsigned getCacheFullReloadIntervalSec() const { return itsCacheFullReloadIntervalSec; }
   bool getCacheShadowCompare() const { return itsCacheShadowCompare; }
   unsigned getCacheMemoryLimitMb() const { return itsCacheMemoryLimitMb; }
 
@@ -260,6 +261,7 @@ class Config : public SmartMet::Spine::ConfigBase
   unsigned itsCacheSafetyMarginSec = 600;   // re-read window for late/updated rows
   bool itsCacheShadowCompare = false;       // run both PG and cache and diff (rollout)
   unsigned itsCacheMemoryLimitMb = 0;       // 0 = unlimited / DuckDB default
+  unsigned itsCacheFullReloadIntervalSec = 3600;  // periodic full reload, 0 = never
 };  // class Config
 
 }  // namespace Avi
