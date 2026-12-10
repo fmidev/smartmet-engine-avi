@@ -3,7 +3,7 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet aviation message engine
 Name: %{SPECNAME}
-Version: 26.12.4
+Version: 26.12.10
 Release: 1%{?dist}.fmi
 License: FMI
 Group: SmartMet/Engines
@@ -109,6 +109,11 @@ make %{_smp_mflags}
 %{_includedir}/smartmet/engines/%{DIRNAME}
 
 %changelog
+* Thu Dec 10 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.10-1.fmi
+- Message cache updates are transactional, a failed update leaves the mirror intact
+- The cache is not used if no update has succeeded within updateintervalsec + safetymarginsec; the next update is a full reload
+- Periodic full reloads (message.cache.fullreloadintervalsec, default 3600) remove messages and stations deleted from the database
+
 * Fri Dec 04 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.4-1.fmi
 - Added a schema of the configuration settings, installed as /usr/share/smartmet/config-schema/engines.avi.json
 
