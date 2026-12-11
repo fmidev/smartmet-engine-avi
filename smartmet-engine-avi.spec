@@ -5,7 +5,7 @@ Summary: SmartMet aviation message engine
 Name: %{SPECNAME}
 Version: 26.12.11
 Release: 1%{?dist}.fmi
-License: FMI
+License: MIT
 Group: SmartMet/Engines
 URL: https://github.com/fmidev/smartmet-engine-avi
 Source0: %{name}.tar.gz
