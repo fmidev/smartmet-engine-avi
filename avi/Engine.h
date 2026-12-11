@@ -398,7 +398,6 @@ using FIRQueryData = std::map<int, FIRAreaAndBBox>;
 class Engine : public SmartMet::Spine::SmartMetEngine
 {
  public:
-  ~Engine() override = default;
   Engine() = default;
 
   virtual StationQueryData queryStations(QueryOptions& /* queryOptions */) const
