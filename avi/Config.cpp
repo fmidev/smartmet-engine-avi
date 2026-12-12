@@ -655,6 +655,12 @@ void Config::readMessageQuerySettings(const libconfig::Config& theConfig,
   else
     itsMaxMessages = 50000;
 
+  // Max # of points in a route (a single LINESTRING); if <= 0, unlimited; if missing, 1000.
+  // The cost of a route query grows with the number of route segments
+
+  if (theConfig.exists("message.maxroutepoints"))
+    theConfig.lookupValue("message.maxroutepoints", itsMaxRoutePoints);
+
   // Record set's message_time start and end offsets as hours
 
   if (!theConfig.exists("message.recordsetstarttimeoffsethours"))

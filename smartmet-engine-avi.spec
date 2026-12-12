@@ -3,7 +3,7 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet aviation message engine
 Name: %{SPECNAME}
-Version: 26.12.11
+Version: 26.12.13
 Release: 1%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
@@ -109,6 +109,11 @@ make %{_smp_mflags}
 %{_includedir}/smartmet/engines/%{DIRNAME}
 
 %changelog
+* Sun Dec 13 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.13-1.fmi
+- Route queries: FIR scoped stations are joined once per FIR instead of once per route segment
+- Route queries: stations and FIRs are first limited to the vicinity of the whole route
+- New setting message.maxroutepoints (default 1000) limits the number of route points
+
 * Fri Dec 11 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.11-1.fmi
 - Removed redundant destructor declarations
 

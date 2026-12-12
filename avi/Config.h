@@ -146,6 +146,7 @@ class Config : public SmartMet::Spine::ConfigBase
   unsigned getMaxIdleTime() const { return itsMaxIdleTime; }
   int getMaxMessageStations() const { return itsMaxMessageStations; }
   int getMaxMessageRows() const { return itsMaxMessages; }
+  int getMaxRoutePoints() const { return itsMaxRoutePoints; }
   int getRecordSetStartTimeOffsetHours() const { return itsRecordSetStartTimeOffsetHours; }
   int getRecordSetEndTimeOffsetHours() const { return itsRecordSetEndTimeOffsetHours; }
   bool getFilterFIMETARxxx() const { return itsFilterFIMETARxxx; }
@@ -222,6 +223,7 @@ class Config : public SmartMet::Spine::ConfigBase
 
   int itsMaxMessageStations = 0;  // if config/query value not given or <= 0, unlimited
   int itsMaxMessages = 50000;     // if config/query value <= 0, unlimited
+  int itsMaxRoutePoints = 1000;   // if config value <= 0, unlimited
 
   // Database has no indexes for message table's valid_from and valid_to columns used to restrict
   // query for some message types.

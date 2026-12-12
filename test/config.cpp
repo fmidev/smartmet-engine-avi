@@ -126,6 +126,10 @@ BOOST_AUTO_TEST_CASE(config_accessors,
   BOOST_CHECK(typeid(config.getMaxMessageRows()) == typeid(intVariable));
   BOOST_CHECK_EQUAL(config.getMaxMessageRows(), 0);
 
+  // valid.conf does not set message.maxroutepoints: the default applies
+  BOOST_CHECK(typeid(config.getMaxRoutePoints()) == typeid(intVariable));
+  BOOST_CHECK_EQUAL(config.getMaxRoutePoints(), 1000);
+
   BOOST_CHECK(typeid(config.getRecordSetStartTimeOffsetHours()) == typeid(intVariable));
   BOOST_CHECK_EQUAL(config.getRecordSetStartTimeOffsetHours(), 30);
 

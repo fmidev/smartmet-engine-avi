@@ -615,6 +615,30 @@ MessageScope routeMessageScope(const StringList& messageTypes,
  */
 // ----------------------------------------------------------------------
 
+// ----------------------------------------------------------------------
+/*!
+ * \brief Condition limiting a geometry to the vicinity of the whole route
+ *
+ * The route segment conditions are evaluated for every route segment and station or FIR
+ * pair. Testing the distance to the whole route first, once per station or FIR, keeps the
+ * cost of long routes down. The route is densified so that its geodesic pieces stay close
+ * to the planar segments the segment conditions use, and the distance has some slack, so
+ * that the condition never rejects anything the segment conditions would accept.
+ */
+// ----------------------------------------------------------------------
+
+string routeVicinityCondition(const Fmi::Database::PostgreSQLConnection& connection,
+                              const LocationOptions& locationOptions,
+                              const string& geom)
+{
+  ostringstream condition;
+  condition << "ST_DWithin(" << geom << "::geography,ST_Segmentize("
+            << connection.quote(locationOptions.itsWKTs.itsWKTs.front())
+            << "::geometry,0.1)::geography," << fixed << setprecision(0)
+            << (locationOptions.itsMaxDistance * 1.1 + 5000) << ")";
+  return condition.str();
+}
+
 string stationWKTCondition(const Fmi::Database::PostgreSQLConnection& connection,
                            const LocationOptions& locationOptions,
                            const string& wkt,
@@ -628,13 +652,15 @@ string stationWKTCondition(const Fmi::Database::PostgreSQLConnection& connection
     // For a route (a single linestring), limit the stations by their shortest distance to route
     // segments
     //
-    condition << "ST_DWithin(" << geom << "::geography,ST_ClosestPoint(segment," << geom
-              << ")::geography," << fixed << setprecision(0) << locationOptions.itsMaxDistance
-              << ")";
+    // For FIR scope the FIRs near the route segments are selected by the FROM clause
+    // subquery, the stations are limited to the FIRs
 
     if (scope == MessageScope::FIRScope)
-      condition << " AND ST_Within(" << stationTableAlias << ".geom," << firTableAlias
-                << ".areageom)";
+      condition << "ST_Within(" << stationTableAlias << ".geom," << firTableAlias << ".areageom)";
+    else
+      condition << routeVicinityCondition(connection, locationOptions, geom) << " AND ST_DWithin("
+                << geom << "::geography,ST_ClosestPoint(segment," << geom << ")::geography,"
+                << fixed << setprecision(0) << locationOptions.itsMaxDistance << ")";
   }
   else
     // Limit by distance between geometries
@@ -780,16 +806,42 @@ void buildStationQueryFromWhereOrderByClause(const Fmi::Database::PostgreSQLConn
       //	     ) AS segpoints
       // ) AS segments
       //
-      if (scope == MessageScope::FIRScope)
-        fromWhereOrderByClause << "," << firTableName << " " << firTableAlias;
-
-      fromWhereOrderByClause
-          << ",(SELECT segindex,segstart,ST_SetSRID(ST_MakeLine(segstart,segend),4326) as segment "
+      std::ostringstream segments;
+      segments
+          << "(SELECT segindex,segstart,ST_SetSRID(ST_MakeLine(segstart,segend),4326) as segment "
           << "FROM (SELECT ST_PointN(route,generate_series(1,ST_NPoints(route)-1)) as segstart,"
           << "ST_PointN(route,generate_series(2,ST_NPoints(route))) as segend,"
           << "generate_series(1,ST_NPoints(route)-1) as segindex "
           << "FROM (SELECT " << connection.quote(locationOptions.itsWKTs.itsWKTs.front())
           << "::geometry as route) AS route) AS segpoints) AS segments";
+
+      if (scope == MessageScope::FIRScope)
+      {
+        // Only the first appearance of a station is used. Select each FIR near the route once
+        // with its first route segment, and join the FIR's stations only once. Joining the
+        // stations for every segment near the FIR made the cost and the number of rows grow with
+        // the number of route segments times the number of stations in the FIRs.
+        //
+        // (SELECT DISTINCT ON (fir.gid) fir.*,segindex,segstart
+        //    FROM icao_fir_yhdiste fir,(SELECT segindex,segstart,segment ...) AS segments
+        //    WHERE ST_DWithin(fir.areageom::geography,
+        //                     ST_ClosestPoint(segment,fir.areageom)::geography,maxdistance)
+        //    ORDER BY fir.gid,segindex
+        // ) AS fi
+        //
+        fromWhereOrderByClause << ",(SELECT DISTINCT ON (fir." << firIdTableColumn
+                               << ") fir.*,segindex,segstart FROM " << firTableName << " fir,"
+                               << segments.str()
+                               << " WHERE "
+                               << routeVicinityCondition(connection, locationOptions, "fir.areageom")
+                               << " AND ST_DWithin(fir.areageom::geography,"
+                                  "ST_ClosestPoint(segment,fir.areageom)::geography,"
+                               << fixed << setprecision(0) << locationOptions.itsMaxDistance
+                               << ") ORDER BY fir." << firIdTableColumn << ",segindex) AS "
+                               << firTableAlias;
+      }
+      else
+        fromWhereOrderByClause << "," << segments.str();
     }
 
     fromWhereOrderByClause << " WHERE ((";
@@ -4764,6 +4816,20 @@ void EngineImpl::validateWKTs(const Fmi::Database::PostgreSQLConnection& connect
     // Set 'route' flag if the one and only wkt is a LINESTRING
 
     locationOptions.itsWKTs.isRoute = (checkIfRoute && (geomType == "ST_LineString"));
+
+    // The cost of a route query grows with the number of route segments
+
+    const long maxRoutePoints = itsConfig->getMaxRoutePoints();
+
+    if (locationOptions.itsWKTs.isRoute && (maxRoutePoints > 0))
+    {
+      const auto& route = locationOptions.itsWKTs.itsWKTs.front();
+      const long points = std::count(route.begin(), route.end(), ',') + 1;
+      if (points > maxRoutePoints)
+        throw Fmi::Exception(BCP, "Too many route points")
+            .addParameter("Points", Fmi::to_string(points))
+            .addParameter("Maximum", Fmi::to_string(maxRoutePoints));
+    }
   }
   catch (...)
   {

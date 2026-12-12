@@ -72,6 +72,7 @@
         "settings": {
           "maxstations": { "type": "int", "default": 0, "doc": "Most stations in a query; 0 or less = unlimited." },
           "maxrows": { "type": "int", "default": 50000, "doc": "Most rows fetched by a query; 0 or less = unlimited." },
+          "maxroutepoints": { "type": "int", "default": 1000, "doc": "Most points in a route (a single LINESTRING); 0 or less = unlimited." },
           "recordsetstarttimeoffsethours": { "type": "int", "mandatory": true, "min": 1, "rangeLevel": "error", "unit": "hours" },
           "recordsetendtimeoffsethours": { "type": "int", "mandatory": true, "min": 1, "rangeLevel": "error", "unit": "hours" },
           "cache": {
