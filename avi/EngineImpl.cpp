@@ -42,6 +42,20 @@ namespace Avi
 {
 namespace
 {
+// Built-in ceilings of the message query limits. A configured or requested limit of 0 or less
+// means "no limit" in the settings, but every query is still bounded so that it cannot use all
+// the memory of the server. The station ceiling allows world wide bounding box queries.
+constexpr int max_message_stations_ceiling = 50000;
+constexpr int max_message_rows_ceiling = 100000;
+
+int effective_limit(int theQueryLimit, int theConfigLimit, int theCeiling)
+{
+  const int limit = (theQueryLimit >= 0 ? theQueryLimit : theConfigLimit);
+  if (limit <= 0 || limit > theCeiling)
+    return theCeiling;
+  return limit;
+}
+
 // BRAINSTORM-3327 (fix to BRAINSTORM-3136)
 //
 // Queries with (small) bboxes seemed occasionally to be slow (they were quite heavy anyway)
@@ -5429,11 +5443,11 @@ StationQueryData EngineImpl::queryMessages(const Fmi::Database::PostgreSQLConnec
   {
     // Check # of stations and validate requested parameters and message types
 
-    int maxStations =
-        (queryOptions.itsMaxMessageStations >= 0 ? queryOptions.itsMaxMessageStations
-                                                 : itsConfig->getMaxMessageStations());
+    const int maxStations = effective_limit(queryOptions.itsMaxMessageStations,
+                                            itsConfig->getMaxMessageStations(),
+                                            max_message_stations_ceiling);
 
-    if ((maxStations > 0) && ((int)stationIdList.size() > maxStations))
+    if (stationIdList.size() > static_cast<std::size_t>(maxStations))
       throw Fmi::Exception(BCP,
                            string("Max number of stations exceeded (") +
                                Fmi::to_string(maxStations) + "/" +
@@ -5533,8 +5547,9 @@ StationQueryData EngineImpl::queryMessages(const Fmi::Database::PostgreSQLConnec
 
     // Max row count for the query; if exceeded, an error is thrown; if <= 0, unlimited
 
-    int maxMessageRows = (queryOptions.itsMaxMessageRows >= 0 ? queryOptions.itsMaxMessageRows
-                                                              : itsConfig->getMaxMessageRows());
+    const int maxMessageRows = effective_limit(queryOptions.itsMaxMessageRows,
+                                               itsConfig->getMaxMessageRows(),
+                                               max_message_rows_ceiling);
 
     // Build from, where and order by clause (by avidb_stations.icao_code or by route segment index
     // and station's distance to the start of the segment) and execute query
@@ -5901,8 +5916,9 @@ QueryData EngineImpl::queryRejectedMessages(const QueryOptions& queryOptions) co
 
     // Max row count for the query; if exceeded, an error is thrown; if <= 0, unlimited
 
-    int maxMessageRows = (queryOptions.itsMaxMessageRows >= 0 ? queryOptions.itsMaxMessageRows
-                                                              : itsConfig->getMaxMessageRows());
+    const int maxMessageRows = effective_limit(queryOptions.itsMaxMessageRows,
+                                               itsConfig->getMaxMessageRows(),
+                                               max_message_rows_ceiling);
 
     // Build from, where and order by clause (by rejected_messages.icao_code) and execute query
 

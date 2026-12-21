@@ -221,8 +221,8 @@ class Config : public SmartMet::Spine::ConfigBase
   unsigned itsMaxIdleTime = 0;         // seconds; pooled connections idle longer than this are
                                        // closed and reopened before being handed out
 
-  int itsMaxMessageStations = 0;  // if config/query value not given or <= 0, unlimited
-  int itsMaxMessages = 50000;     // if config/query value <= 0, unlimited
+  int itsMaxMessageStations = 0;  // if config/query value not given or <= 0, the ceiling 50000
+  int itsMaxMessages = 50000;     // if config/query value <= 0, the ceiling 100000
   int itsMaxRoutePoints = 1000;   // if config value <= 0, unlimited
 
   // Database has no indexes for message table's valid_from and valid_to columns used to restrict

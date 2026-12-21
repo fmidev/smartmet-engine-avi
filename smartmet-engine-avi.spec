@@ -3,7 +3,7 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet aviation message engine
 Name: %{SPECNAME}
-Version: 26.12.13
+Version: 26.12.21
 Release: 1%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
@@ -109,6 +109,9 @@ make %{_smp_mflags}
 %{_includedir}/smartmet/engines/%{DIRNAME}
 
 %changelog
+* Mon Dec 21 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.21-1.fmi
+- Message queries are always limited: a maxstations or maxrows setting of 0 or less, or over the ceiling, now means the built-in ceiling of 50000 stations or 100000 rows instead of no limit
+
 * Sun Dec 13 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.13-1.fmi
 - Route queries: FIR scoped stations are joined once per FIR instead of once per route segment
 - Route queries: stations and FIRs are first limited to the vicinity of the whole route
