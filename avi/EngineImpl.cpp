@@ -2148,9 +2148,10 @@ string buildLatestMessagesWithClause(const StringList& messageTypes,
       withClause << unionOrEmpty << "SELECT " << latestMessageIdQueryExpr << "mt.type_id"
                  << (distinct ? "" : ", me.route_id") << messirHeadingGroupByExpr
                  << latestMessageIdOrderByExpr << "AS message_id"
-                 << " FROM record_set " << messageTableAlias << ",avidb_message_types mt"
+                 << " FROM record_set " << messageTableAlias
                  << (bStationJoin ? (string(",") + stationTableName + " " + stationTableAlias) : "")
-                 << "," << messageValidityTable.itsName << " " << messageValidityTableAlias
+                 << ",avidb_message_types mt LEFT OUTER JOIN " << messageValidityTable.itsName
+                 << " " << messageValidityTableAlias << " ON " << messageValidityTableJoin
                  << " WHERE " << messageTypeTableJoin << " AND " << messageTypeIn
                  << (bStationJoin ? (string(" AND ") + stationTableJoin) : "") << " AND ("
                  << stationAndTimeCondition << ")";
