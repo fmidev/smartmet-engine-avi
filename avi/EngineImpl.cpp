@@ -45,14 +45,16 @@ namespace
 // Built-in ceilings of the message query limits. A configured or requested limit of 0 or less
 // means "no limit" in the settings, but every query is still bounded so that it cannot use all
 // the memory of the server. The station ceiling allows world wide bounding box queries.
+// A larger limit in the configuration of the engine raises the ceiling.
 constexpr int max_message_stations_ceiling = 50000;
 constexpr int max_message_rows_ceiling = 100000;
 
 int effective_limit(int theQueryLimit, int theConfigLimit, int theCeiling)
 {
+  const int ceiling = std::max(theConfigLimit, theCeiling);
   const int limit = (theQueryLimit >= 0 ? theQueryLimit : theConfigLimit);
-  if (limit <= 0 || limit > theCeiling)
-    return theCeiling;
+  if (limit <= 0 || limit > ceiling)
+    return ceiling;
   return limit;
 }
 
